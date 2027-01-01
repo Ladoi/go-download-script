@@ -11,6 +11,11 @@ on:
 permissions:
   contents: read
 
+# A newer push replaces a run that is still going.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   install:
     name: ${{ matrix.name }}
@@ -76,7 +81,30 @@ jobs:
         if: runner.os != 'Windows'
         env:
           TERM: xterm-256color
-        run: ${{ matrix.python }} -c 'import pty, sys; sys.exit(pty.spawn([sys.executable, "animations.py"]))'
+        # Not pty.spawn(): in the Python 3.9 that Apple ships it never returns on macOS.
+        run: |
+          ${{ matrix.python }} - <<'EOF'
+          import os, pty, select, subprocess, sys, time
+
+          terminal, child_end = pty.openpty()
+          child = subprocess.Popen([sys.executable, "animations.py"], stdin=child_end, stdout=child_end, stderr=child_end)
+          os.close(child_end)
+          output, deadline = b"", time.time() + 60
+          while time.time() < deadline:
+              if not select.select([terminal], [], [], 1)[0]:
+                  continue
+              try:
+                  data = os.read(terminal, 65536)
+              except OSError:  # how Linux reports that the program has ended
+                  break
+              if not data:
+                  break
+              output += data
+          sys.stdout.buffer.write(output)
+          sys.stdout.flush()
+          assert child.wait(timeout=10) == 0
+          assert "ʕ◔ϖ◔ʔ".encode() in output and b"Run script.py to install Go" in output
+          EOF
 
       - name: Detect Apple Silicon from a Python running under Rosetta
         if: runner.os == 'macOS' && matrix.arch == 'arm64'
