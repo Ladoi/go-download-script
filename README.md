@@ -1,12 +1,14 @@
 # Go Download Script
 
-Install [Go](https://go.dev) on **Linux or Windows** with one command. The script finds out which system and CPU you have, downloads the matching official build, checks it, installs it and puts it on your `PATH`.
+[![Platform tests](https://github.com/Ladoi/go-download-script/actions/workflows/platform-tests.yml/badge.svg?branch=main)](https://github.com/Ladoi/go-download-script/actions/workflows/platform-tests.yml)
+
+Install [Go](https://go.dev) on **Linux, macOS or Windows** with one command. The script finds out which system and CPU you have, downloads the matching official build, checks it, installs it and puts it on your `PATH`.
 
 ![The installer running in a terminal](assets/demo.gif)
 
 <sub>A real run on Ubuntu. The download and unpack steps are sped up 4×.</sub>
 
-- **Right build for your hardware:** Intel, AMD, ARM, RISC-V and more.
+- **Right build for your hardware:** Intel, AMD, Apple Silicon, ARM, RISC-V and more.
 - **Safe:** every download is verified with SHA-256, and the new Go is tested before it replaces the old one.
 - **Nothing extra to install:** only Python is needed. No `wget`, `tar` or pip packages.
 
@@ -14,17 +16,22 @@ Install [Go](https://go.dev) on **Linux or Windows** with one command. The scrip
 
 | System | CPUs | Tested on |
 | --- | --- | --- |
-| Windows 11 | `amd64` | Real hardware |
-| Linux | `amd64` | Ubuntu 24.04, Debian 12, Fedora, Arch |
-| Linux | `386`, `arm64`, `armv6l` (also used for ARMv7), `riscv64`, `ppc64le`, `s390x` | Alpine, with emulated CPUs |
+| macOS 15 and 26 | `arm64` (Apple Silicon), `amd64` (Intel) | GitHub's Macs |
+| Windows 11 | `amd64`, `arm64` | A PC and GitHub's ARM machines |
+| Windows Server 2025 | `amd64` | GitHub's machines |
+| Linux | `amd64`, `arm64` | Ubuntu 24.04. On `amd64` also Debian 12, Fedora and Arch |
+| Linux | `386`, `armv6l` (also used for ARMv7), `riscv64`, `ppc64le`, `s390x` | Alpine, with emulated CPUs |
+
+The [platform tests](.github/workflows/platform-tests.yml) repeat the macOS, Windows and Ubuntu installations whenever the code changes.
+
+Python does not always know the real CPU. You still get the native `arm64` build when Python runs under Rosetta on an Apple Silicon Mac, or is an emulated x86 build on Windows on ARM.
 
 ### 🚧 Currently working on
 
-These are not tested yet. The script already contains code for them and shows a notice on untested systems and CPUs, but don't rely on it.
+These are not tested yet. The script already contains code for them and shows a notice on untested CPUs, but don't rely on it.
 
-- **macOS**, on Apple Silicon and Intel
-- **Windows on ARM** and **32-bit Windows**
-- **Windows 10** and older
+- **macOS 14** and older
+- **Windows 10** and older, and **32-bit Windows**
 - **32-bit Raspberry Pi OS on a 64-bit Raspberry Pi**
 - **Linux on `ppc64`, `loong64` and MIPS**, and Linux kernels older than 3.2
 
@@ -56,8 +63,8 @@ These are not tested yet. The script already contains code for them and shows a 
 2. **Download this repository.**
 
    ```bash
-   git clone https://github.com/Ladoi/gol-download-script.git
-   cd gol-download-script
+   git clone https://github.com/Ladoi/go-download-script.git
+   cd go-download-script
    ```
 
 3. **Run the script.**
@@ -73,6 +80,40 @@ These are not tested yet. The script already contains code for them and shows a 
    ```bash
    go version
    ```
+
+### macOS
+
+1. **Check that you have Python and Git.** Open **Terminal** and run:
+
+   ```bash
+   python3 --version
+   git --version
+   ```
+
+   If macOS offers to install the *Command Line Developer Tools*, accept. They include both.
+
+2. **Download this repository.**
+
+   ```bash
+   git clone https://github.com/Ladoi/go-download-script.git
+   cd go-download-script
+   ```
+
+3. **Run the script.**
+
+   ```bash
+   python3 script.py
+   ```
+
+   Don't put `sudo` in front. The script asks for your password itself, just before it writes to `/usr/local/go`.
+
+4. **Open a new terminal window and check the result.**
+
+   ```bash
+   go version
+   ```
+
+   The end of the line shows your CPU: `darwin/arm64` on Apple Silicon (M1 and later), `darwin/amd64` on Intel.
 
 ### Windows
 
@@ -93,8 +134,8 @@ These are not tested yet. The script already contains code for them and shows a 
 2. **Download this repository.**
 
    ```powershell
-   git clone https://github.com/Ladoi/gol-download-script.git
-   cd gol-download-script
+   git clone https://github.com/Ladoi/go-download-script.git
+   cd go-download-script
    ```
 
 3. **Run the script.** Administrator rights are not needed.
@@ -128,7 +169,7 @@ Examples:
 # See what the script detects, without installing
 python3 script.py --dry-run
 
-# Install without administrator rights on Linux
+# Install without administrator rights on Linux or macOS
 python3 script.py --dir ~/.local/go
 ```
 
@@ -136,11 +177,11 @@ To preview only the animations, run `python3 animations.py`. They switch off by 
 
 ## What the script changes
 
-| | Linux | Windows |
-| --- | --- | --- |
-| **Go folder** | `/usr/local/go` | `%LOCALAPPDATA%\Programs\Go` |
-| **PATH for you** | `~/.bashrc`, `~/.zshrc`, fish config or `~/.profile`, depending on your shell | Your user `Path` variable |
-| **PATH for everyone** | `/etc/profile.d/go.sh` | – |
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| **Go folder** | `/usr/local/go` | `/usr/local/go` | `%LOCALAPPDATA%\Programs\Go` |
+| **PATH for you** | `~/.bashrc`, `~/.zshrc`, fish config or `~/.profile`, depending on your shell | `~/.zshrc`, or the file your shell uses | Your user `Path` variable |
+| **PATH for everyone** | `/etc/profile.d/go.sh` | `/etc/paths.d/go` | – |
 
 With a `--dir` you can write to yourself, only your own `PATH` is changed.
 
@@ -163,7 +204,13 @@ python3 script.py
 sudo rm -rf /usr/local/go /etc/profile.d/go.sh
 ```
 
-Also delete the `# Go` line and the `export PATH=…` line below it from your shell file, for example `~/.bashrc` or `~/.zshrc`.
+**macOS**
+
+```bash
+sudo rm -rf /usr/local/go /etc/paths.d/go
+```
+
+On both, also delete the `# Go` line and the `export PATH=…` line below it from your shell file, for example `~/.bashrc` or `~/.zshrc`.
 
 **Windows**
 

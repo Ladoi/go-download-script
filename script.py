@@ -1,6 +1,4 @@
-"""Download and install Go on Linux or Windows, matched to this machine's CPU.
-
-macOS support is still being worked on.
+"""Download and install Go on Linux, macOS or Windows, matched to this machine's CPU.
 
 Needs Python 3.8+ and nothing else. Run `python3 script.py --help` for options.
 """
@@ -53,7 +51,8 @@ OS_LABEL = {"darwin": "macOS", "windows": "Windows", "linux": "Linux kernel"}
 # Platforms where a full installation has been tested. Others still work on a best-effort basis, with a notice.
 TESTED = {
     "linux": {"amd64", "386", "arm64", "armv6l", "ppc64le", "riscv64", "s390x"},
-    "windows": {"amd64"},
+    "darwin": {"amd64", "arm64"},
+    "windows": {"amd64", "arm64"},
 }
 
 
@@ -534,7 +533,7 @@ def main():
     options = parser.parse_args()
 
     ui = UI(animate=not options.no_animation)
-    ui.intro("Go installer for Linux and Windows")
+    ui.intro("Go installer for Linux, macOS and Windows")
     try:
         run(options, ui)
     except KeyboardInterrupt:

@@ -1,0 +1,127 @@
+# Installs Go with script.py on real machines and checks that it works in a new terminal.
+name: Platform tests
+
+on:
+  push:
+    paths: ["*.py", ".github/workflows/platform-tests.yml"]
+  pull_request:
+    paths: ["*.py", ".github/workflows/platform-tests.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push replaces a run that is still going.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # python: the one a user of that system would have.
+        # other_python: a build for a different CPU, which must not fool the detection.
+        include:
+          - { name: macOS 26 Apple Silicon, os: macos-26, arch: arm64, python: /usr/bin/python3, shell: /bin/zsh }
+          - { name: macOS 15 Apple Silicon, os: macos-15, arch: arm64, python: /usr/bin/python3, shell: /bin/zsh }
+          - { name: macOS 26 Intel, os: macos-26-intel, arch: amd64, python: /usr/bin/python3, shell: /bin/zsh }
+          - { name: macOS 15 Intel, os: macos-15-intel, arch: amd64, python: /usr/bin/python3, shell: /bin/zsh }
+          - { name: Windows 11 ARM, os: windows-11-arm, arch: arm64, python: python, other_python: x64 }
+          - { name: Windows Server 2025, os: windows-2025, arch: amd64, python: python, other_python: x86 }
+          - { name: Ubuntu 24.04, os: ubuntu-24.04, arch: amd64, python: python3, shell: /bin/bash }
+          - { name: Ubuntu 24.04 ARM, os: ubuntu-24.04-arm, arch: arm64, python: python3, shell: /bin/bash }
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Go
+        env:
+          SHELL: ${{ matrix.shell }}
+        run: |
+          ${{ matrix.python }} --version
+          ${{ matrix.python }} script.py
+
+      - name: Use Go in a new terminal
+        run: |
+          commands='go version; go env GOHOSTARCH GOROOT'
+          case "$RUNNER_OS" in
+            Linux) bash -ic "$commands" > result.txt ;;
+            macOS) zsh -ic "$commands" > result.txt ;;
+            Windows) powershell -NoProfile -Command "\$env:Path = [Environment]::GetEnvironmentVariable('Path', 'User'); $commands" > result.txt ;;
+          esac
+          tr -d '\r' < result.txt | tee clean.txt
+          if [ "$RUNNER_OS" = Windows ]; then folder="$LOCALAPPDATA\\Programs\\Go"; else folder=/usr/local/go; fi
+          grep -Fx "${{ matrix.arch }}" clean.txt
+          grep -Fx "$folder" clean.txt
+
+      - name: Compile and run a program
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then go="$LOCALAPPDATA\\Programs\\Go\\bin\\go.exe"; else go=/usr/local/go/bin/go; fi
+          printf 'package main\n\nimport "runtime"\n\nfunc main() { println("hello from", runtime.GOARCH) }\n' > hello.go
+          "$go" run hello.go 2>&1 | tee hello.txt
+          grep "hello from ${{ matrix.arch }}" hello.txt
+
+      - name: Run again without reinstalling
+        env:
+          SHELL: ${{ matrix.shell }}
+        run: |
+          ${{ matrix.python }} script.py | tee again.txt
+          grep "already up to date" again.txt
+
+      - name: Play the animations in a terminal
+        if: runner.os != 'Windows'
+        env:
+          TERM: xterm-256color
+        # Not pty.spawn(): in the Python 3.9 that Apple ships it never returns on macOS.
+        run: |
+          ${{ matrix.python }} - <<'EOF'
+          import os, pty, select, subprocess, sys, time
+
+          terminal, child_end = pty.openpty()
+          child = subprocess.Popen([sys.executable, "animations.py"], stdin=child_end, stdout=child_end, stderr=child_end)
+          os.close(child_end)
+          output, deadline = b"", time.time() + 60
+          while time.time() < deadline:
+              if not select.select([terminal], [], [], 1)[0]:
+                  continue
+              try:
+                  data = os.read(terminal, 65536)
+              except OSError:  # how Linux reports that the program has ended
+                  break
+              if not data:
+                  break
+              output += data
+          sys.stdout.buffer.write(output)
+          sys.stdout.flush()
+          assert child.wait(timeout=10) == 0
+          assert "ʕ◔ϖ◔ʔ".encode() in output and b"Run script.py to install Go" in output
+          EOF
+
+      - name: Detect Apple Silicon from a Python running under Rosetta
+        if: runner.os == 'macOS' && matrix.arch == 'arm64'
+        run: |
+          arch -x86_64 ${{ matrix.python }} script.py --dry-run | tee rosetta.txt
+          grep "arm64 (this Python runs under Rosetta)" rosetta.txt
+
+      - name: Get a Python built for another CPU
+        if: matrix.other_python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          architecture: ${{ matrix.other_python }}
+
+      - name: Detect the real CPU from that Python
+        if: matrix.other_python
+        run: |
+          python -c "import sysconfig; print(sysconfig.get_platform())"
+          python script.py --dry-run | tee other.txt
+          grep "windows-${{ matrix.arch }}.zip" other.txt
